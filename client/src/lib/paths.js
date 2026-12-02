@@ -14,3 +14,8 @@ export function landingFor(user, next) {
   if (user?.role === 'admin') return n && (n === '/admin' || n.startsWith('/admin/')) ? n : ADMIN_HOME;
   return n || CUSTOMER_HOME;
 }
+
+// The help-chat launcher stays out of the way of the cart, the phone menu, checkout and the admin console.
+export const isCheckoutPath = (pathname) => pathname === '/checkout' || pathname.startsWith('/checkout/');
+export const chatLauncherHidden = ({ pathname = '/', cartOpen = false, menuOpen = false } = {}) =>
+  cartOpen || menuOpen || isCheckoutPath(pathname) || pathname === ADMIN_HOME || pathname.startsWith(`${ADMIN_HOME}/`);

@@ -95,7 +95,7 @@ describe('footer', () => {
     expect(screen.getByText('GOLDSTAR STRIDE LTD')).toBeInTheDocument();
     expect(screen.getByText('MADE WITH LOVE IN NEPAL')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: CONTACT.phone })).toHaveAttribute('href', 'tel:+9779801235097');
-    expect(screen.getByRole('link', { name: CONTACT.email })).toHaveAttribute('href', 'mailto:inquire@goldstarstride.com');
+    expect(screen.getByRole('link', { name: CONTACT.email })).toHaveAttribute('href', 'mailto:inquiries@goldstarshoes.com');
     expect(screen.getByText('Sankha park, Ringroad, Kathmandu')).toBeInTheDocument();
     expect(screen.getByText('© 2025 GOLDSTAR SHOES | All Rights Reserved')).toBeInTheDocument();
     expect(document.getElementById('credits')).toBeNull();

@@ -15,6 +15,7 @@ import { adminProductsRouter } from './routes/admin.products.js';
 import { adminCustomersRouter, adminStatsRouter } from './routes/admin.insights.js';
 import { authRouter } from './routes/auth.js';
 import { cartRouter } from './routes/cart.js';
+import { createChatRouter } from './routes/chat.js';
 import { healthRouter } from './routes/health.js';
 import { ordersRouter } from './routes/orders.js';
 import { categoriesRouter, productsRouter } from './routes/products.js';
@@ -40,14 +41,15 @@ const CSP = {
 /**
  * Builds the Express app without listening, so tests can import it.
  * `limits` overrides the rate limits (tests raise them; production uses SPEC values).
+ * `chat` replaces the help-chat router (tests inject one with a fake OpenRouter).
  */
-export function createApp({ limits, serveClient = env.isProd } = {}) {
+export function createApp({ limits, serveClient = env.isProd, chat } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (env.TRUST_PROXY !== undefined) app.set('trust proxy', env.TRUST_PROXY);
 
   const limiters = createLimiters(
-    limits ?? (env.isTest ? { global: 100_000, auth: 100_000 } : { global: 300, auth: 10 }),
+    limits ?? (env.isTest ? { global: 100_000, auth: 100_000 } : { global: 300, auth: 10, chatMinute: 10, chatDay: 100, chatDevice: 10 }),
   );
 
   app.use(helmet({ contentSecurityPolicy: CSP }));
@@ -69,6 +71,7 @@ export function createApp({ limits, serveClient = env.isProd } = {}) {
   app.use('/api/admin/orders', adminOrdersRouter);
   app.use('/api/admin/stats', adminStatsRouter);
   app.use('/api/admin/customers', adminCustomersRouter);
+  app.use('/api/chat', chat ?? createChatRouter({ limiters }));
   app.use('/api', notFoundHandler);
 
   // Optional: serve the built client (never builds it). SPA fallback for non-API GETs.

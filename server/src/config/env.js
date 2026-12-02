@@ -35,6 +35,17 @@ const schema = z.object({
   SEED_ADMIN_NAME: z.string().default('Store Admin'),
   SEED_ADMIN_RESET: bool,
   WOO_API_URL: z.string().default('https://goldstarshoes.com/wp-json/wc/store/v1/products'),
+  // Help chat (POST /api/chat). All optional: without a key the chat answers 503 CHAT_DISABLED and the site still works.
+  OPENROUTER_API_KEY: z.string().trim().optional(),
+  OPENROUTER_MODEL: z.string().trim().min(1).default('nvidia/nemotron-3.5-super-vl:free'),
+  OPENROUTER_FALLBACK_MODEL: z.string().trim().min(1).default('nvidia/nemotron-3-ultra-550b-a55b:free'),
+  // Whole-site chat requests per day (each OpenRouter attempt counts, fallbacks included).
+  CHAT_DAILY_CAP: z
+    .string()
+    .regex(/^\d+$/, 'must be a number')
+    .default('45')
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(1_000_000)),
 });
 
 const UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
@@ -58,6 +69,7 @@ export function parseEnv(source) {
   return {
     ...parsed,
     TRUST_PROXY: parseTrustProxy(parsed.TRUST_PROXY),
+    OPENROUTER_API_KEY: parsed.OPENROUTER_API_KEY || undefined,
     CLIENT_ORIGINS: parsed.CLIENT_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean),
     COOKIE_MAX_AGE_MS: durationToMs(parsed.JWT_EXPIRES_IN),
     isProd: parsed.NODE_ENV === 'production',

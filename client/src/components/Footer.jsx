@@ -14,7 +14,7 @@ export const CONTACT = {
   company: 'GOLDSTAR STRIDE LTD',
   phone: '+977-9801235097',
   tel: 'tel:+9779801235097',
-  email: 'inquire@goldstarstride.com',
+  email: 'inquiries@goldstarshoes.com',
   address: 'Sankha park, Ringroad, Kathmandu',
   whatsapp: 'https://wa.me/9779801235097',
 };
