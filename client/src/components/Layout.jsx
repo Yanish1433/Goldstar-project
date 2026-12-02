@@ -11,6 +11,7 @@ import { shop } from '../theme/tokens.js';
 import AppBar from './AppBar.jsx';
 import Footer from './Footer.jsx';
 import RouteScrollTop from './RouteScrollTop.jsx';
+import ChatLauncher from './chat/ChatLauncher.jsx';
 import { useUi } from '../store/ui.js';
 import { useMe } from '../api/hooks.js';
 import { visuallyHidden } from './Page.jsx';
@@ -170,6 +171,8 @@ export default function Layout() {
       <Footer />
       <ThemeProvider theme={shopTheme}>
         <LazyCartDrawer />
+        {/* Help chat: a small button; the panel loads on the first click. Store pages only (the admin shell is bare). */}
+        <ChatLauncher />
         <Toasts />
       </ThemeProvider>
       <Announcer />
