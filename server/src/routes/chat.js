@@ -8,10 +8,10 @@ import { Product } from '../models/Product.js';
 import { allowListFrom, sanitizeReply } from '../chat/links.js';
 import { CONTACT } from '../chat/storeFacts.js';
 import { buildChatMessages, buildSystemPrompt, cleanText, cpLength, cpSlice } from '../chat/prompt.js';
-import { complete } from '../chat/openrouter.js';
+import { buildProviders } from '../chat/providers.js';
 import { CHAT_LIMITS, chatBody } from '../schemas/chat.js';
 
-const PRIMARY_TIMEOUT_MS = 15_000;
+const ATTEMPT_TIMEOUT_MS = 10_000;
 const TOTAL_BUDGET_MS = 25_000;
 const MIN_FALLBACK_MS = 3_000;
 const PRODUCTS_TTL_MS = 5 * 60_000;
@@ -31,27 +31,25 @@ export async function loadActiveProducts() {
     .maxTimeMS(3000);
 }
 
-// Nepal's calendar day, so the daily cap resets at local midnight.
+// Nepal's calendar day, so the whole-site cap resets at local midnight. Provider caps use the provider's own day.
 const dayKey = (ms) => new Date(ms + (5 * 60 + 45) * 60_000).toISOString().slice(0, 10);
 
 /**
  * POST /api/chat — the help chat. Everything it depends on can be injected, so tests need no MongoDB or network:
- * loadProducts, fetchImpl (OpenRouter), now (clock), apiKey/models/dailyCap, limiters.
- * Never logs message contents, device ids or OpenRouter bodies. Writes nothing to the database.
+ * loadProducts, fetchImpl, now (the only clock), providers (see buildProviders), dailyCap, limiters.
+ * Providers are tried in order; each HTTP attempt counts against both the provider's daily cap and the whole-site cap.
+ * Never logs message contents, device ids, keys or provider bodies. Writes nothing to the database.
  */
 export function createChatRouter({
   loadProducts = loadActiveProducts,
   fetchImpl = (...a) => fetch(...a),
   now = () => Date.now(),
-  apiKey = env.OPENROUTER_API_KEY,
-  models = [env.OPENROUTER_MODEL, env.OPENROUTER_FALLBACK_MODEL],
+  providers = buildProviders(env),
   dailyCap = env.CHAT_DAILY_CAP,
-  referer = env.CLIENT_ORIGINS[0],
   limiters = createLimiters(),
   log = env.isTest ? () => {} : (msg) => console.warn(msg),
 } = {}) {
   const router = Router();
-  const [primary, fallback] = models;
 
   let cache = { at: -Infinity, products: [] };
   async function products() {
@@ -75,6 +73,54 @@ export function createChatRouter({
     return true;
   }
 
+  // Per-provider attempt counters and daily-quota marks, both keyed by the provider's own day.
+  const counters = new Map(); // provider name -> { day, count }
+  const exhausted = new Map(); // "name" or "name/model" -> the provider day it was used up
+  const isExhausted = (key, day) => exhausted.get(key) === day;
+  function providerHasRoom(p, day) {
+    const c = counters.get(p.name);
+    return !c || c.day !== day || c.count < p.cap;
+  }
+  function countAttempt(p, day) {
+    const c = counters.get(p.name);
+    if (!c || c.day !== day) counters.set(p.name, { day, count: 1 });
+    else c.count += 1;
+  }
+
+  /** Walk the chain until one model answers. Returns the reply text, or null when nothing answered. */
+  async function answer(messages) {
+    const started = now();
+    const tried = [];
+    const fail = (why) => {
+      log(`chat fail tried=${tried.join(',') || 'none'}${why ? ` (${why})` : ''}`);
+      return null;
+    };
+    for (const p of providers) {
+      const day = p.dayKey(now());
+      if (isExhausted(p.name, day)) continue;
+      for (const model of p.models) {
+        if (isExhausted(`${p.name}/${model}`, day) || !providerHasRoom(p, day)) continue;
+        const left = TOTAL_BUDGET_MS - (now() - started);
+        if (left < MIN_FALLBACK_MS) return fail('out of time');
+        if (!takeDaily()) return fail('site daily cap');
+        countAttempt(p, day);
+        try {
+          const content = await p.request({ fetchImpl, model, messages, timeoutMs: Math.min(left, ATTEMPT_TIMEOUT_MS) });
+          log(`chat ok provider=${p.name} model=${model} ms=${now() - started}`);
+          return content;
+        } catch (err) {
+          tried.push(`${p.name}/${model}:${err.status || err.message}`);
+          const scope = err.scope ?? 'attempt';
+          if (scope === 'auth') log(`chat provider ${p.name} auth failed`);
+          if (scope === 'model-day') exhausted.set(`${p.name}/${model}`, day);
+          if (scope === 'provider-day') exhausted.set(p.name, day);
+          if (scope === 'auth' || scope === 'provider' || scope === 'provider-day') break;
+        }
+      }
+    }
+    return fail();
+  }
+
   router.post(
     '/',
     limiters.chatMinute,
@@ -83,7 +129,7 @@ export function createChatRouter({
     limiters.chatDevice,
     async (req, res, next) => {
       try {
-        if (!apiKey) throw disabled();
+        if (!providers.length) throw disabled();
 
         const all = req.valid.body.messages.map((m) => ({ role: m.role, content: cleanText(m.content) }));
         const last = all[all.length - 1];
@@ -104,22 +150,8 @@ export function createChatRouter({
         const list = await products();
         const messages = buildChatMessages({ system: buildSystemPrompt({ products: list }), history, latest: last.content });
 
-        if (!takeDaily()) throw unavailable();
-        const started = now();
-        let content;
-        try {
-          content = await complete({ fetchImpl, apiKey, models: fallback ? [primary, fallback] : [primary], messages, referer, timeoutMs: PRIMARY_TIMEOUT_MS });
-        } catch (err) {
-          log(`[chat] primary attempt failed: ${err.message}${err.status ? ` ${err.status}` : ''}`);
-          const left = TOTAL_BUDGET_MS - (now() - started);
-          if (!fallback || !err.retry || left < MIN_FALLBACK_MS || !takeDaily()) throw unavailable();
-          try {
-            content = await complete({ fetchImpl, apiKey, models: [fallback], messages, referer, timeoutMs: Math.min(left, PRIMARY_TIMEOUT_MS) });
-          } catch (err2) {
-            log(`[chat] fallback attempt failed: ${err2.message}${err2.status ? ` ${err2.status}` : ''}`);
-            throw unavailable();
-          }
-        }
+        const content = await answer(messages);
+        if (!content) throw unavailable();
 
         const { reply, links } = sanitizeReply(cpSlice(cleanText(content), CHAT_LIMITS.assistant), allowListFrom(list));
         if (!reply) throw unavailable();
