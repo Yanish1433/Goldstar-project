@@ -455,9 +455,9 @@ describe('chat prompt and links', () => {
     expect(allowedHref('https://wa.me/9779801235098', map)).toBeNull();
   });
 
-  it('sanitizeReply keeps whitelisted bare URLs and drops others', () => {
+  it('sanitizeReply turns whitelisted bare URLs into links and drops others', () => {
     const { reply } = sanitizeReply('Follow https://www.instagram.com/goldstar_shoes/ not http://x.io/a.', new Map());
-    expect(reply).toBe('Follow https://www.instagram.com/goldstar_shoes/ not .');
+    expect(reply).toBe('Follow [instagram.com/goldstar_shoes](https://www.instagram.com/goldstar_shoes/) not .');
   });
 
   it('cleanText strips control, zero-width and bidi characters', () => {
@@ -478,5 +478,24 @@ describe('languageHint', () => {
     expect(languageHint('delivery kati din lagcha?')).toMatch(/romanized/);
     expect(languageHint('पसल कहाँ छ?')).toMatch(/Devanagari/);
     expect(languageHint('这双鞋多少钱？')).toMatch(/same language and script/);
+  });
+});
+
+describe('bare contact links', () => {
+  it('turns our own bare tel:/mailto:/wa.me into links and strips anything else', async () => {
+    const { sanitizeReply } = await import('../src/chat/links.js');
+    const ours = sanitizeReply('कॉल करें tel:+977‑9801235097 या mailto:inquiries@goldstarshoes.com.', new Map());
+    expect(ours.links.map((l) => l.href)).toEqual(['tel:+9779801235097', 'mailto:inquiries@goldstarshoes.com']);
+    expect(ours.reply).toContain('[inquiries@goldstarshoes.com](mailto:inquiries@goldstarshoes.com).');
+    const wa = sanitizeReply('Chat on https://wa.me/9779801235097 now', new Map());
+    expect(wa.links).toEqual([{ label: 'WhatsApp', href: 'https://wa.me/9779801235097' }]);
+    const evil = sanitizeReply('call tel:+15551234567 or mailto:x@evil.com', new Map());
+    expect(evil.links).toEqual([]);
+    expect(evil.reply).toBe('call +15551234567 or x@evil.com');
+  });
+  it('prompt tells the model to give both head office addresses', async () => {
+    const { buildSystemPrompt } = await import('../src/chat/prompt.js');
+    const p = buildSystemPrompt({ products: [] });
+    expect(p).toMatch(/BOTH addresses\): Sankha Park, Ringroad, Kathmandu and Maharajgunj, Kathmandu/);
   });
 });

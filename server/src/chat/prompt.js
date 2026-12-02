@@ -62,7 +62,7 @@ export function factsText(f = STORE_FACTS) {
     `Range: ${f.brand.range} Lines: ${f.brand.lines.join(', ')}.`,
     `Scale: ${f.brand.scale}`,
     `Mission: ${f.brand.mission}`,
-    `Head office: ${f.headOffice.addresses.join('; ')}. Main office phones: ${f.headOffice.phones.join(', ')}.`,
+    `Head office (when asked where Goldstar, its shop or its office is, ALWAYS give BOTH addresses): ${f.headOffice.addresses.join(' and ')}. Main office phones: ${f.headOffice.phones.join(', ')}.`,
     `Outlets (hours: ${f.outlets.hours}):`,
     ...f.outlets.list.map((o) => `- ${o.name}, ${o.area}: ${o.phone}`),
     `Contact: phone and WhatsApp ${f.contact.phone}; email ${f.contact.email}.`,

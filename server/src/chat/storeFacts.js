@@ -30,7 +30,7 @@ export const STORE_FACTS = {
     mission: 'Quality footwear at competitive prices, with innovative technology.',
   },
   headOffice: {
-    addresses: ['Sankha Park, Ringroad, Kathmandu', 'Main office listed at Maharajgunj, Kathmandu'],
+    addresses: ['Sankha Park, Ringroad, Kathmandu', 'Maharajgunj, Kathmandu'],
     phones: ['+977 (01) 4015586', '+977 (01) 4015552'],
   },
   outlets: {
