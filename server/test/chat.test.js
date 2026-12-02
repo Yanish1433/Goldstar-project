@@ -470,3 +470,13 @@ describe('chat prompt and links', () => {
     expect(m[1].content).toMatch(/"""\nhi\n"""/);
   });
 });
+
+describe('languageHint', () => {
+  it('names the script of the new message so the model answers in it', async () => {
+    const { languageHint } = await import('../src/chat/prompt.js');
+    expect(languageHint('Do you have a waterproof shoe?')).toMatch(/answer in English/);
+    expect(languageHint('delivery kati din lagcha?')).toMatch(/romanized/);
+    expect(languageHint('पसल कहाँ छ?')).toMatch(/Devanagari/);
+    expect(languageHint('这双鞋多少钱？')).toMatch(/same language and script/);
+  });
+});
