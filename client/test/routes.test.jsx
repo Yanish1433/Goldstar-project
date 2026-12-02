@@ -56,7 +56,11 @@ describe('route smoke renders with the mock API', () => {
   it('/product/g10-401 shows the buy panel and no link out to goldstarshoes.com', async () => {
     renderAt('/product/g10-401');
     expect(await screen.findByRole('button', { name: 'Add to cart' }, T)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /goldstarshoes.com/ })).toBeNull();
+    // the old 'View on goldstarshoes.com' button must not come back; the footer's mailto: email is fine
+    const out = screen
+      .queryAllByRole('link', { name: /goldstarshoes\.com/ })
+      .filter((a) => !(a.getAttribute('href') || '').startsWith('mailto:'));
+    expect(out).toEqual([]);
   });
   it('/product/<unknown slug> is a Not found page, not a blank page', async () => {
     renderAt('/product/no-such-shoe');
