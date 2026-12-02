@@ -101,6 +101,22 @@ const quote = (s) => s.split('\n').map((l) => `> ${l}`).join('\n');
  * "assistant" turn from the browser is only history, never the assistant's own voice), the new message, then a short
  * reminder of the rules.
  */
+/**
+ * A plain hint about the script of the new message, worked out in code. Smaller models (Groq gpt-oss) sometimes
+ * answer in the language of the FACTS or the earlier chat instead of the customer's; naming the script fixes that.
+ */
+export function languageHint(text) {
+  const deva = (text.match(/[ऀ-ॿ]/g) || []).length;
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  if (deva > latin) {
+    return 'Language: the new message is written in Devanagari. Decide from its words whether it is Nepali or Hindi and answer in that same language, in Devanagari.';
+  }
+  if (latin > 0 && deva === 0 && !/[^\u0000-ɏ\s\d\p{P}\p{S}]/u.test(text)) {
+    return 'Language: the new message is written in Latin letters. If it is English, answer in English (not Nepali). If it is romanized Nepali or Hindi (e.g. "kati din lagcha", "kitne din"), answer in the same romanized form.';
+  }
+  return 'Language: answer in the same language and script as the new message.';
+}
+
 export function buildChatMessages({ system, history, latest }) {
   const parts = [];
   if (history.length) {
@@ -111,6 +127,7 @@ export function buildChatMessages({ system, history, latest }) {
   parts.push(`Customer's new message:\n"""\n${latest}\n"""`);
   parts.push('');
   parts.push(REMINDER);
+  parts.push(languageHint(latest));
   return [
     { role: 'system', content: system },
     { role: 'user', content: parts.join('\n') },
