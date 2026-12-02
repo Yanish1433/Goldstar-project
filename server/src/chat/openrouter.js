@@ -14,7 +14,7 @@ export class UpstreamError extends Error {
  * One chat completion. `models` is [primary, fallback] (OpenRouter routes between them itself) or a single model.
  * Never logs or returns the response body on failure, and never touches the Authorization header outside the request.
  */
-export async function complete({ fetchImpl, apiKey, models, messages, referer, timeoutMs, maxTokens = 400, temperature = 0.3 }) {
+export async function complete({ fetchImpl, apiKey, models, messages, referer, timeoutMs, maxTokens = 700, temperature = 0.3 }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
@@ -31,6 +31,8 @@ export async function complete({ fetchImpl, apiKey, models, messages, referer, t
         ...(models.length > 1 ? { models } : { model: models[0] }),
         messages,
         max_tokens: maxTokens,
+        // reasoning models (Nemotron) would otherwise spend the budget thinking and return an empty answer
+        reasoning: { effort: 'low', exclude: true },
         temperature,
       }),
       signal: ctrl.signal,

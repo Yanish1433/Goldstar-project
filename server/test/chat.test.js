@@ -65,7 +65,8 @@ describe('POST /api/chat', () => {
     expect(init.headers['HTTP-Referer']).toBe('http://localhost:5173');
     expect(init.headers['X-Title']).toBe('Goldstar Help');
     expect(body.models).toEqual(['primary/model:free', 'fallback/model:free']);
-    expect(body.max_tokens).toBe(400);
+    expect(body.max_tokens).toBe(700);
+    expect(body.reasoning).toEqual({ effort: 'low', exclude: true });
     expect(body.messages[0].role).toBe('system');
     expect(body.messages[0].content).toMatch(/G10-401/);
     expect(body.messages[0].content).not.toMatch(/Which shoe/); // customer text never in the system role

@@ -37,13 +37,13 @@ const schema = z.object({
   WOO_API_URL: z.string().default('https://goldstarshoes.com/wp-json/wc/store/v1/products'),
   // Help chat (POST /api/chat). All optional: without a key the chat answers 503 CHAT_DISABLED and the site still works.
   OPENROUTER_API_KEY: z.string().trim().optional(),
-  OPENROUTER_MODEL: z.string().trim().min(1).default('google/gemma-4-31b-it:free'),
-  OPENROUTER_FALLBACK_MODEL: z.string().trim().min(1).default('google/gemma-4-26b-a4b-it:free'),
+  OPENROUTER_MODEL: z.string().trim().min(1).default('nvidia/nemotron-3.5-super-vl:free'),
+  OPENROUTER_FALLBACK_MODEL: z.string().trim().min(1).default('nvidia/nemotron-3-ultra-550b-a55b:free'),
   // Whole-site chat requests per day (each OpenRouter attempt counts, fallbacks included).
   CHAT_DAILY_CAP: z
     .string()
     .regex(/^\d+$/, 'must be a number')
-    .default('2000')
+    .default('45')
     .transform(Number)
     .pipe(z.number().int().min(1).max(1_000_000)),
 });
