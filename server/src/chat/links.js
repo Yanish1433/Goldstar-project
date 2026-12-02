@@ -44,7 +44,8 @@ export function allowedHref(raw, productMap = new Map()) {
 
 const MD_LINK = /\[([^\]\n]{1,100})\]\(([^()\s]{1,300})\)/g;
 const BARE_URL = /\b(?:https?:\/\/|www\.)[^\s<>()\]]+/gi;
-const PLACEHOLDER = /\u0000(\d+)\u0000/g;
+const BARE_CONTACT = /\b(tel:|mailto:)(\+?[\d\s\-‐-―()]{7,24}\d|[^\s<>()[\]]+@[^\s<>()[\]]+)/gi;
+const PLACEHOLDER =/\u0000(\d+)\u0000/g;
 // Link-shaped leftovers the strict pattern did not take (a target with brackets or spaces, e.g. javascript:f(1)).
 const LOOSE_LINK = /\[([^\]\n]{1,100})\]\([^\n]*?\)+/g;
 const SCHEME = /\b(?:javascript|data|vbscript|file):/gi;
@@ -56,18 +57,34 @@ const SCHEME = /\b(?:javascript|data|vbscript|file):/gi;
 export function sanitizeReply(text, productMap) {
   const links = [];
   const kept = [];
+  const keep = (label, href) => {
+    if (!links.some((l) => l.href === href && l.label === label)) links.push({ label, href });
+    kept.push(`[${label}](${href})`);
+    return `\u0000${kept.length - 1}\u0000`;
+  };
   let out = String(text ?? '').replace(MD_LINK, (_all, label, href) => {
     const cleanLabel = label.trim();
     const ok = allowedHref(href, productMap);
     if (!ok || !cleanLabel) return cleanLabel;
-    if (!links.some((l) => l.href === ok && l.label === cleanLabel)) links.push({ label: cleanLabel, href: ok });
-    kept.push(`[${cleanLabel}](${ok})`);
-    return `\u0000${kept.length - 1}\u0000`;
+    return keep(cleanLabel, ok);
   });
   out = out.replace(LOOSE_LINK, (_all, label) => label.trim()).replace(SCHEME, '');
+  // Bare "tel:+977-980..." / "mailto:..." written without markdown: our own contacts become tappable links,
+  // anything else loses the scheme and stays plain text.
+  out = out.replace(BARE_CONTACT, (_u, scheme, rest) => {
+    if (scheme.toLowerCase() === 'tel:') {
+      const digits = rest.replace(/[^\d+]/g, '');
+      const href = `tel:${digits.startsWith('+') ? digits : `+${digits}`}`;
+      return EXTERNAL.has(href) ? keep(rest.trim(), href) : rest;
+    }
+    const addr = rest.replace(/[.,;:!?'"]+$/, '');
+    return EXTERNAL.has(`mailto:${addr}`) ? keep(addr, `mailto:${addr}`) + rest.slice(addr.length) : rest;
+  });
   out = out.replace(BARE_URL, (u) => {
     const trimmed = u.replace(/[.,;:!?'"]+$/, '');
-    return EXTERNAL.has(trimmed) ? u : u.slice(trimmed.length);
+    if (!EXTERNAL.has(trimmed)) return u.slice(trimmed.length);
+    const label = trimmed.includes('wa.me') ? 'WhatsApp' : trimmed.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    return keep(label, trimmed) + u.slice(trimmed.length);
   });
   out = out.replace(PLACEHOLDER, (_m, i) => kept[Number(i)]);
   return { reply: out.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim(), links };
